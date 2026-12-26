@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Nova — synced lyrics</title>
+<style>
+  :root{
+    --bg:#0a0706;
+    --card:#12100f;
+    --muted:#8a7f78;
+    --text:#f5efe8;
+    --accent:#d97706;
+    --accent-soft:#451a03;
+    --glass:rgba(255,255,255,0.06);
+    --glass-border:rgba(255,255,255,0.12);
+    --radius:20px;
+    --radius-sm:10px;
+    --transition:0.35s cubic-bezier(0.4,0,0.2,1);
+    --font:'Plus Jakarta Sans',system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body,#root{height:100%;background:var(--bg);color:var(--text);font-family:var(--font);overflow:hidden}
+  body{-webkit-app-region:drag;-webkit-font-smoothing:antialiased}
+  a{color:inherit;text-decoration:none}
+  button,input,textarea,select{font-family:inherit;background:none;border:none;color:inherit;outline:none;-webkit-app-region:no-drag}
+  button{cursor:pointer}
+  .no-drag{-webkit-app-region:no-drag}
+  .drag{-webkit-app-region:drag}
+
+  /* Layout shell */
+  #root{display:flex;flex-direction:column;position:relative}
+  header.nav{height:56px;display:flex;align-items:center;justify-content:space-between;padding:0 20px;z-index:40;-webkit-app-region:drag}
+  header.nav.no-drag{-webkit-app-region:no-drag}
+  .nav__logo{display:flex;align-items:center;gap:10px;font-weight:800;letter-spacing:-0.5px;font-size:17px}
+  .nav__logo img{width:28px;height:28px;border-radius:8px}
+  .nav__links{display:flex;gap:16px;align-items:center}
+  .nav__links a{font-size:13px;color:#c7bdb4;text-decoration:none}
+  .nav__links a:hover{color:var(--text)}
+  .nav__controls{display:flex;align-items:center;gap:8px}
+  .btn{display:inline-flex;align-items:center;justify-content:center;height:34px;padding:0 16px;border-radius:999px;background:var(--glass);border:1px solid var(--glass-border);color:var(--text);font-size:13px;font-weight:700;cursor:pointer;transition:all 0.2s}
+  .btn:hover{background:rgba(255,255,255,0.12);border-color:rgba(255,255,255,0.25)}
+  .btn--primary{background:linear-gradient(135deg,#d97706,#b45309);border:none;box-shadow:0 10px 20px rgba(120,53,0,0.35)}
+  .btn--primary:hover{box-shadow:0 0 0 4px rgba(217,119,6,0.25);transform:translateY(-1px)}
+  .btn--danger{background:rgba(127,29,29,0.2);border-color:rgba(127,29,29,0.35);color:#fbb}
+  .btn--danger:hover{background:rgba(127,29,29,0.4)}
+  .btn--ghost{background:rgba(255,255,255,0.06)}
+  .btn--ghost:hover{background:rgba(255,255,255,0.14)}
+  .btn:disabled{opacity:0.5;cursor:not-allowed}
+
+  /* Stage / hero card */
+  main.stage{flex:1;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;padding:24px}
+  .card{background:linear-gradient(180deg,rgba(255,255,255,0.04),rgba(255,255,255,0.01));border:1px solid var(--glass-border);border-radius:34px;padding:30px 34px;width:100%;max-width:760px;display:flex;flex-direction:column;gap:22px;position:relative;overflow:hidden;box-shadow:0 25px 60px rgba(0,0,0,0.55)}
+  .card::before{content:'';position:absolute;inset:0;border-radius:34px;padding:1px;background:linear-gradient(to right,#d97706,#7c3aed,#0ea5e9);-webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);-webkit-mask-composite:destination-out;mask-composite:exclude;pointer-events:none;opacity:0.5}
+
+  /* Album / artwork */
+  .album{position:relative;width:210px;height:210px;border-radius:30px;overflow:hidden;flex-shrink:0;box-shadow:0 20px 50px rgba(0,0,0,0.5)}
+  .album img{width:100%;height:100%;object-fit:cover;display:block}
+  .album__blur{position:absolute;inset:-40px;background-image:inherit;background-size:cover;background-position:center;filter:blur(48px) brightness(0.5);z-index:-1;opacity:0.7}
+  .album__chip{position:absolute;bottom:12px;right:12px;display:flex;align-items:center;gap:8px;padding:6px 10px;background:rgba(0,0,0,0.55);border:1px solid var(--glass-border);border-radius:999px;backdrop-filter:blur(8px);font-size:11px;color:#e2d8cf;font-weight:700}
+  .album__chip img{width:14px;height:14px;border-radius:4px}
+
+  /* Lyrics */
+  .lyric{text-align:center;line-height:1.5;transition:all var(--transition)}
+  .lyric__big{font-size:40px;font-weight:800;letter-spacing:-0.5px;line-height:1.15;color:#fff;transform:scale(1);opacity:1}
+  .lyric__big.fade{opacity:0.45;transform:scale(0.92);filter:blur(2px)}
+  .lyric__small{font-size:17px;color:var(--muted);font-weight:600;line-height:1.4;max-width:620px;margin:0 auto}
+  .lyric__small.highlight{color:#fff;text-shadow:0 0 20px rgba(217,119,6,0.35)}
+  .lyric__progress{height:4px;width:100%;background:rgba(255,255,255,0.08);border-radius:2px;overflow:hidden;margin-top:14px;position:relative;cursor:pointer}
+  .lyric__progress.fill{height:100%;background:linear-gradient(90deg,#d97706,#f59e0b);width:0%;transition:width 0.1s linear}
+  .lyric__time{font-size:11px;color:var(--muted);margin-top:6px;display:flex;justify-content:space-between}
+
+  /* Controls row */
+  .controls{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:8px}
+  .ctrl-group{display:flex;align-items:center;gap:10px}
+  .ctrl-btn{width:42px;height:42px;border-radius:14px;background:var(--glass);border:1px solid var(--glass-border);color:var(--text);display:flex;align-items:center;justify-content:center;font-size:16px;transition:all 0.2s}
+  .ctrl-btn:hover{background:rgba(255,255,255,0.16);transform:translateY(-1px)}
+  .ctrl-btn.active{background:var(--accent);color:#fff;border-color:transparent}
+  .ctrl-btn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+
+  /* Style chips */
+  .styles{display:flex;gap:8px;flex-wrap:wrap}
+  .chip{height:30px;padding:0 14px;border-radius:999px;border:1px solid var(--glass-border);background:rgba(255,255,255,0.05);color:#c7bdb4;font-size:12px;font-weight:700;cursor:pointer;transition:all 0.2s}
+  .chip:hover{border-color:rgba(255,255,255,0.25);color:var(--text)}
+  .chip.active{background:var(--accent);color:#fff;border-color:transparent;box-shadow:0 8px 16px rgba(217,119,6,0.3)}
+  .chip.small{height:26px;padding:0 10px;font-size:11px}
+
+  /* Mini island */
+  .mini{position:fixed;top:24px;right:24px;width:360px;height:92px;background:rgba(18,16,15,0.85);border:1px solid var(--glass-border);border-radius:28px;backdrop-filter:blur(20px);display:flex;align-items:center;gap:14px;padding:14px 18px;z-index:100;box-shadow:0 25px 60px rgba(0,0,0,0.6);-webkit-app-region:drag}
+  .mini__art{width:64px;height:64px;border-radius:14px;overflow:hidden;flex-shrink:0}
+  .mini__art img{width:100%;height:100%;object-fit:cover}
+  .mini__info{flex:1;min-width:0}
+  .mini__track{font-size:13px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#fff}
+  .mini__artist{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mini__ctrls{display:flex;align-items:center;gap:8px;-webkit-app-region:no-drag}
+  .mini__ctrls .ctrl-btn{width:34px;height:34px;font-size:14px}
+
+  /* Wallpaper mode */
+  body.wallpaper{background:#000;overflow:hidden}
+  body.wallpaper main.stage{pointer-events:none}
+  body.wallpaper .card{background:transparent;border:none;box-shadow:none;padding:0;pointer-events:auto}
+  body.wallpaper .lyric__big{color:#fff;text-shadow:0 2px 4px rgba(0,0,0,0.6)}
+  body.wallpaper .lyric__small{color:rgba(255,255,255,0.85);text-shadow:0 1px 2px rgba(0,0,0,0.6)}
+
+  /* Title bar controls */
+  .titlebar{position:absolute;top:10px;right:10px;display:flex;gap:6px;z-index:50;-webkit-app-region:no-drag}
+  .win-btn{width:30px;height:30px;border-radius:8px;background:rgba(255,255,255,0.08);color:#fff;font-size:11px;display:flex;align-items:center;justify-content:center;-webkit-app-region:no-drag}
+  .win-btn.close{background:rgba(255,60,60,0.2)}
+  .win-btn:hover{background:rgba(255,255,255,0.18)}
+  .win-btn.close:hover{background:rgba(255,60,60,0.35)}
+
+  /* Empty / search state */
+  .empty{text-align:center;color:var(--muted)}
+  .empty h2{color:var(--text);font-size:20px;margin-bottom:8px}
+  .search{width:100%;max-width:420px;margin:0 auto;position:relative}
+  .search input{width:100%;height:44px;padding:0 16px;border-radius:12px;background:rgba(255,255,255,0.06);border:1px solid var(--glass-border);color:var(--text);font-size:14px}
+  .search input::placeholder{color:var(--muted)}
+  .search button{position:absolute;right:8px;top:6px;height:32px;padding:0 14px;border-radius:8px;background:var(--accent);color:#fff;font-size:12px;font-weight:700;-webkit-app-region:no-drag}
+
+  /* Lyrics import dropzone */
+  .drop{border:2px dashed var(--glass-border);border-radius:16px;padding:40px 24px;text-align:center;color:var(--muted);background:rgba(255,255,255,0.03);cursor:pointer;transition:all 0.2s}
+  .drop:hover{border-color:rgba(255,255,255,0.25);background:rgba(255,255,255,0.07)}
+  .drop.drag-over{border-color:var(--accent);background:var(--accent-soft)}
+  .drop p{margin-top:8px;font-size:13px}
+
+  /* Scrollbar */
+  ::-webkit-scrollbar{width:8px}
+  ::-webkit-scrollbar-track{background:transparent}
+  ::-webkit-scrollbar-thumb{background:rgba(255,255,255,0.12);border-radius:4px}
+  ::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,0.25)}
+
+  /* Fade utilities */
+  .fade-in{animation:fadeIn 0.4s ease both}
+  @keyframes fadeIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+  .pulse{animation:pulse 2s ease-in-out infinite}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:0.5}}
+
+  .hidden{display:none!important}
+  .flex{display:flex}
+  .flex-col{flex-direction:column}
+  .items-center{align-items:center}
+  .gap-6{gap:6px}
+  .sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);border:0}
+</style>
+</head>
+<body>
+<div id="root">
+  <header class="nav no-drag">
+    <div class="nav__logo">
+      <img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23d97706'/%3E%3Cpath d='M10 12h12v8H10z' fill='%230a0706'/%3E%3C/svg%3E" alt="">Nova
+    </div>
+    <div class="nav__links">
+      <a href="#" id="navFeatures">Features</a>
+      <a href="#" id="navReviews">Reviews</a>
+      <a href="#" id="navPricing">Pricing</a>
+      <a href="#" id="navFaq">Questions</a>
+      <button class="btn btn--ghost no-drag" id="btnWhatsNew">What's new</button>
+    </div>
+    <div class="nav__controls">
+      <button class="btn btn--primary no-drag" id="btnStore">Get Nova free</button>
+      <div class="titlebar">
+        <button class="win-btn" id="btnMin">—</button>
+        <button class="win-btn" id="btnMax">□</button>
+        <button class="win-btn close" id="btnClose">✕</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="stage">
+    <div class="card fade-in" id="card">
+      <div class="titlebar">
+        <button class="win-btn" id="winMin">—</button>
+        <button class="win-btn" id="winMax">□</button>
+        <button class="win-btn close" id="winClose">✕</button>
+      </div>
+
+      <!-- Empty / searching state -->
+      <div class="empty hidden" id="viewEmpty">
+        <h2>Press play</h2>
+        <p>Nova picks up whatever is playing in Spotify, Apple Music, YouTube Music, VLC or your browser.</p>
+        <div class="search" style="margin-top:18px">
+          <input type="text" id="txtSearch" placeholder="Search artist + track…" autocomplete="off">
+          <button id="btnSearch">Search</button>
+        </div>
+        <div class="drop" id="dropZone" title="Drop a .lrc or .ttml file">
+          <div style="font-size:24px;margin-bottom:8px">⬇️</div>
+          <p>Drop a synced .lrc or .ttml lyrics file here</p>
+        </div>
+      </div>
+
+      <!-- Active lyrics view -->
+      <div class="hidden flex flex-col items-center gap-6" id="viewLyrics">
+        <div class="album">
+          <img id="imgArt" src="" alt="album art">
+          <div class="album__blur" style="background-image:none"></div>
+          <div class="album__chip"><span id="chipPlayer">player</span></div>
+        </div>
+
+        <div class="lyric">
+          <div class="lyric__big" id="lineBig">—</div>
+          <div class="lyric__small" id="lineSmall">Select a song to see synced lyrics</div>
+          <div class="lyric__progress">
+            <div class="lyric__progress fill" id="barFill"></div>
+          </div>
+          <div class="lyric__time"><span id="timeCur">0:00</span><span id="timeDur">0:00</span></div>
+        </div>
+
+        <div class="controls">
+          <div class="ctrl-group">
+            <button class="ctrl-btn" id="btnPrev" title="Previous"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/><path d="M16 5v14l11-7z"/></svg></button>
+            <button class="ctrl-btn" id="btnPlay" title="Play/Pause"><svg viewBox="0 0 24 24"><polygon points="5,3 19,12 5,21"/></svg></button>
+            <button class="ctrl-btn" id="btnNext" title="Next"><svg viewBox="0 0 24 24"><path d="M6 19V5L15 12z"/><path d="M13 19V5L21 12z"/></svg></button>
+          </div>
+          <div class="styles" id="styleChips">
+            <button class="chip active" data-style="cinema">Cinema Flow</button>
+            <button class="chip" data-style="message">Message Bar</button>
+            <button class="chip" data-style="glass">Liquid Glass</button>
+            <button class="chip" data-style="sleeve">Sleeve</button>
+            <button class="chip" data-style="reel">Reel</button>
+            <button class="chip small" data-style="wallpaper">Wallpaper W</button>
+            <button class="chip small" data-style="mini">Mini M</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Mini-island overlay -->
+  <div class="mini hidden" id="mini">
+    <div class="mini__art"><img id="miniArt" src="" alt=""></div>
+    <div class="mini__info">
+      <div class="mini__track" id="miniTrack">—</div>
+      <div class="mini__artist" id="miniArtist">—</div>
+    </div>
+    <div class="mini__ctrls">
+      <button class="ctrl-btn" id="miniPrev"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/><path d="M16 5v14l11-7z"/></svg></button>
+      <button class="ctrl-btn" id="miniPlay"><svg viewBox="0 0 24 24"><polygon points="5,3 19,12 5,21"/></svg></button>
+      <button class="ctrl-btn" id="miniNext"><svg viewBox="0 0 24 24"><path d="M6 19V5L15 12z"/><path d="M13 19V5L21 12z"/></svg></button>
+      <button class="ctrl-btn" id="miniExit" title="Exit mini-island" style="background:rgba(255,255,255,0.15)">✕</button>
+    </div>
+  </div>
+
+  <!-- Settings / pricing sheet (simple) -->
+  <dialog class="sheet hidden" id="sheetSettings" style="border:none;border-radius:24px;background:var(--card);padding:24px;min-width:340px;box-shadow:0 25px 60px rgba(0,0,0,0.6);color:var(--text)">
+    <h3 style="margin-bottom:12px;font-size:16px">Settings</h3>
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;font-size:13px;color:#c7bdb4">
+      <span>Wallpaper mode (Ctrl+Alt+W)</span>
+      <label style="position:relative;width:44px;height:24px;background:rgba(255,255,255,0.12);border-radius:999px;cursor:pointer">
+        <input type="checkbox" id="togWallpaper" style="position:absolute;inset:0;opacity:0;cursor:pointer;margin:0">
+        <span style="position:absolute;left:2px;top:2px;width:20px;height:20px;background:#fff;border-radius:50%;transition:transform 0.2s;display:block"></span>
+      </label>
+    </div>
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;font-size:13px;color:#c7bdb4">
+      <span>Always on top</span>
+      <label style="position:relative;width:44px;height:24px;background:rgba(255,255,255,0.12);border-radius:999px;cursor:pointer">
+        <input type="checkbox" id="togTop" style="position:absolute;inset:0;opacity:0;cursor:pointer;margin:0">
+        <span style="position:absolute;left:2px;top:2px;width:20px;height:20px;background:#fff;border-radius:50%;transition:transform 0.2s;display:block"></span>
+      </label>
+    </div>
+    <div style="margin-top:14px;display:flex;gap:8px">
+      <button class="btn btn--ghost no-drag" id="btnSheetClose">Done</button>
+      <button class="btn btn--primary no-drag" id="btnSheetBuy">Get Pro</button>
+    </div>
+  </dialog>
+</div>
+
+<script>
+const nova = window.nova;
+const root = document.getElementById('root');
+const card = document.getElementById('card');
+const viewEmpty = document.getElementById('viewEmpty');
+const viewLyrics = document.getElementById('viewLyrics');
+const mini = document.getElementById('mini');
+
+// Elements
+const imgArt = document.getElementById('imgArt');
+const miniArt = document.getElementById('miniArt');
+const chipPlayer = document.getElementById('chipPlayer');
+const lineBig = document.getElementById('lineBig');
+const lineSmall = document.getElementById('lineSmall');
+const barFill = document.getElementById('barFill');
+const timeCur = document.getElementById('timeCur');
+const timeDur = document.getElementById('timeDur');
+const styleChips = document.getElementById('styleChips');
+
+let state = {
+  playing: false,
+  currentTime: 0,
+  duration: 0,
+  lines: [],
+  plain: '',
+  track: '',
+  artist: '',
+  album: '',
+  cover: '',
+  player: '',
+  style: 'cinema',
+  timer: null,
+  searchTimeout: null
+};
+
+function fmtTime(s){
+  if(!s && s!==0) return '0:00';
+  s = Math.max(0, s);
+  const m = Math.floor(s/60);
+  const sec = Math.floor(s%60);
+  return m + ':' + String(sec).padStart(2,'0');
+}
+
+function showEmpty(){
+  viewEmpty.classList.remove('hidden');
+  viewLyrics.classList.add('hidden');
+  mini.classList.add('hidden');
+}
+function showLyrics(){
+  viewEmpty.classList.add('hidden');
+  viewLyrics.classList.remove('hidden');
+  if(document.body.classList.contains('wallpaper') || state.style==='mini') mini.classList.remove('hidden');
+}
+
+function setStyle(name){
+  state.style = name;
+  document.querySelectorAll('#styleChips .chip').forEach(c=>{
+    c.classList.toggle('active', c.dataset.style===name);
+  });
+  root.classList.remove('wallpaper');
+  mini.classList.add('hidden');
+  card.style.opacity = '1';
+  card.style.transform = 'none';
+  card.style.filter = 'none';
+  if(name==='wallpaper'){
+    document.body.classList.add('wallpaper');
+    nova.window.wallpaper(true);
+  } else if(name==='mini'){
+    nova.window.mini(true);
+    mini.classList.remove('hidden');
+  } else {
+    nova.window.wallpaper(false);
+    nova.window.mini(false);
+  }
+}
+
+async function loadTrack(artist, track, player, raw){
+  state.track = track;
+  state.artist = artist;
+  state.player = player || '';
+  chipPlayer.textContent = player || 'player';
+  try{
+    const data = await nova.lyrics.fetch(artist, track);
+    state.lines = data.syncedLyrics ? nova.lyrics.parseLRC(data.syncedLyrics) : [];
+    state.plain = data.plainLyrics || '';
+    state.duration = data.duration || 0;
+    state.cover = data.coverArt || '';
+    if(data.trackName) lineBig.textContent = data.trackName;
+    if(data.artistName) lineSmall.textContent = data.artistName;
+    if(state.cover){ imgArt.src = state.cover; miniArt.src = state.cover; }
+    const bg = state.cover ? `url('${state.cover}')` : 'none';
+    document.querySelector('.album__blur').style.backgroundImage = bg;
+  }catch(e){
+    lineBig.textContent = track;
+    lineSmall.textContent = artist;
+    state.lines = [];
+    state.duration = 0;
+  }
+  showLyrics();
+  render();
+}
+
+function render(){
+  if(!state.playing){
+    barFill.style.width = '0%';
+    timeCur.textContent = fmtTime(0);
+    timeDur.textContent = fmtTime(state.duration);
+    return;
+  }
+  const t = state.currentTime;
+  const pct = state.duration ? (t/state.duration)*100 : 0;
+  barFill.style.width = Math.min(100,pct) + '%';
+  timeCur.textContent = fmtTime(t);
+  timeDur.textContent = fmtTime(state.duration);
+
+  // highlight current synced line
+  let active = -1;
+  for(let i=0;i<state.lines.length;i++){
+    if(state.lines[i].time <= t) active = i;
+    else break;
+  }
+  // simple big-line update
+  if(active>=0){
+    lineBig.textContent = state.lines[active].text;
+    lineBig.classList.remove('fade');
+    void lineBig.offsetWidth;
+    lineBig.classList.add('fade');
+  } else if(state.plain){
+    lineBig.textContent = state.plain.split('\n')[0] || '';
+  }
+}
+
+function startTimer(){
+  if(state.timer) clearInterval(state.timer);
+  state.timer = setInterval(()=>{
+    if(state.playing){
+      state.currentTime += 0.1;
+      render();
+    }
+  },100);
+}
+function stopTimer(){
+  if(state.timer){ clearInterval(state.timer); state.timer=null; }
+}
+
+// UI events
+document.getElementById('btnClose').onclick=()=>nova.window.close();
+document.getElementById('winClose').onclick=()=>nova.window.close();
+document.getElementById('btnMin').onclick=()=>nova.window.minimize();
+document.getElementById('winMin').onclick=()=>nova.window.minimize();
+document.getElementById('btnMax').onclick=()=>nova.window.maximize();
+document.getElementById('winMax').onclick=()=>nova.window.maximize();
+
+document.getElementById('btnStore').onclick=()=>{ nova.shell.openExternal('https://apps.microsoft.com/detail/9MSS2L5BJP5L'); };
+
+// drag window from titlebar
+document.getElementById('winMin').onmousedown=(e)=>nova.window.drag(e);
+document.getElementById('winMax').onmousedown=(e)=>nova.window.drag(e);
+document.getElementById('winClose').onmousedown=(e)=>nova.window.drag(e);
+
+// style chips
+styleChips.onclick=(e)=>{
+  const chip = e.target.closest('.chip');
+  if(!chip) return;
+  setStyle(chip.dataset.style);
+};
+
+// playback controls
+async function ctrlPrev(){ try{ const m = await nova.media.detect(); if(m) loadTrack(m.artist,m.track,m.player,m.rawTitle); }catch(e){} }
+async function ctrlPlay(){ /* toggle via media keys handled by main */ }
+async function ctrlNext(){ ctrlPrev(); }
+
+document.getElementById('btnPrev').onclick=ctrlPrev;
+document.getElementById('btnNext').onclick=ctrlNext;
+document.getElementById('btnPlay').onclick=ctrlPlay;
+document.getElementById('miniPrev').onclick=ctrlPrev;
+document.getElementById('miniNext').onclick=ctrlNext;
+document.getElementById('miniPlay').onclick=ctrlPlay;
+document.getElementById('miniExit').onclick=()=>{ setStyle('cinema'); };
+
+// search
+document.getElementById('btnSearch').onclick=async()=>{
+  const q = document.getElementById('txtSearch').value.trim();
+  if(!q) return;
+  const parts = q.split(/[-–—]/).map(s=>s.trim()).filter(Boolean);
+  const artist = parts[0]||'';
+  const track = parts[1]||q;
+  await loadTrack(artist,track,'search',q);
+};
+document.getElementById('txtSearch').addEventListener('keypress',e=>{
+  if(e.key==='Enter') document.getElementById('btnSearch').click();
+});
+
+// drag & drop lyrics
+const drop = document.getElementById('dropZone');
+['dragenter','dragover'].forEach(ev=>drop.addEventListener(ev,(e)=>{e.preventDefault();drop.classList.add('drag-over');}));
+['dragleave','drop'].forEach(ev=>drop.addEventListener(ev,(e)=>{e.preventDefault();drop.classList.remove('drag-over');}));
+drop.addEventListener('drop',async(e)=>{
+  const f = e.dataTransfer.files[0];
+  if(!f) return;
+  const text = await f.text();
+  const parsed = await nova.lyrics.parseLRC(text);
+  state.lines = parsed;
+  state.plain = text;
+  loadTrack(f.name.replace(/\.[^/.]+$/,''),'','local',f.name);
+});
+
+// keyboard nudge [ ]
+document.addEventListener('keydown',(e)=>{
+  if(e.key==='['){ state.currentTime = Math.max(0, state.currentTime-0.05); render(); }
+  if(e.key===']'){ state.currentTime = Math.min(state.duration, state.currentTime+0.05); render(); }
+  if(e.key===' ') { state.playing = !state.playing; render(); }
+  if(e.key.toLowerCase()==='w' && (e.ctrlKey||e.metaKey) && e.altKey){ setStyle('wallpaper'); }
+  if(e.key.toLowerCase()==='m' && e.ctrlKey){ setStyle('mini'); }
+});
+
+// media keys
+nova.mediaKeys.onPlayPause(()=>{ state.playing = !state.playing; render(); });
+nova.mediaKeys.onNext(ctrlNext);
+nova.mediaKeys.onPrev(ctrlPrev);
+
+// initial detect
+(async()=>{
+  try{
+    const m = await nova.media.detect();
+    if(m) await loadTrack(m.artist,m.track,m.player,m.rawTitle);
+  }catch(e){
+    showEmpty();
+  }
+})();
+
+// settings sheet
+const sheet = document.getElementById('sheetSettings');
+document.getElementById('btnWhatsNew').onclick=()=>sheet.showModal();
+document.getElementById('btnSheetClose').onclick=()=>sheet.close();
+document.getElementById('btnSheetBuy').onclick=()=>{ nova.shell.openExternal('https://apps.microsoft.com/detail/9MSS2L5BJP5L'); sheet.close(); };
+
+document.getElementById('togWallpaper').addEventListener('change',(e)=>{
+  setStyle(e.target.checked?'wallpaper':'cinema');
+});
+document.getElementById('togTop').addEventListener('change',(e)=>{
+  // always-on-top toggled in main; here we just persist intent
+});
+
+</script>
+</body>
+</html>
